@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notes Studio</title>
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--ink:#17202d;--muted:#667085;--line:#d6deea;--blue:#2563eb;--dark:#111827}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:var(--ink);padding:24px}
+.wrap{max-width:1100px;margin:auto}.card{background:#fff;border-radius:22px;padding:28px;margin-bottom:22px;box-shadow:0 12px 38px rgba(15,23,42,.07)}
+h1{font-size:40px;margin:0 0 8px}h2{margin:0 0 8px}p{color:var(--muted);line-height:1.55}
+.btn{border:0;border-radius:12px;padding:12px 17px;font-weight:750;cursor:pointer;background:#e9eef7}.primary{background:var(--blue);color:#fff}.dark{background:var(--dark);color:#fff}
+input[type=file]{display:none}input[type=text],select{width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;font-size:15px}
+.drop{border:2px dashed #cbd5e1;border-radius:16px;padding:24px;text-align:center;margin:14px 0;background:#fbfcff}
+.row{display:flex;gap:9px;flex-wrap:wrap}.status{margin:12px 0;color:#475569}.bad{color:#b91c1c}.good{color:#15803d}
+.doc{border:1px solid var(--line);border-radius:14px;padding:13px;margin:10px 0;background:#fafcff}.dochead{display:flex;justify-content:space-between;gap:10px;align-items:center}
+textarea{width:100%;min-height:150px;border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:9px;font-size:15px;line-height:1.5}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}.vcard{background:#fafcff;border:1px solid var(--line);padding:10px;border-radius:14px}.vcard video{width:100%;height:130px;object-fit:cover;background:#000;border-radius:9px}
+pre{white-space:pre-wrap;font-family:inherit;line-height:1.65}
+</style>
+</head>
+<body><div class="wrap">
+<section class="card"><h1>Notes Studio</h1><p>Shareable web version. The OpenAI API key is stored on the server, not in this page.</p></section>
+
+<section class="card">
+<h2>1. Audio → Text</h2>
+<div class="drop"><label class="btn dark" for="audio">Choose Audio</label><input id="audio" type="file" accept="audio/*,.mp4"><p id="audioName">No file selected</p></div>
+<button id="transcribe" class="btn primary">Transcribe</button><div id="audioStatus" class="status"></div>
+</section>
+
+<section class="card">
+<h2>2. Upload & Compare Documents</h2>
+<p>TXT / DOCX are read in the browser. Screenshots and note photos are transcribed through the secure server API.</p>
+<div class="drop"><label class="btn dark" for="files">Choose Documents / Images</label><input id="files" type="file" multiple accept=".txt,.docx,image/*"><p id="filesName">No files selected</p></div>
+<div id="docs"></div>
+<div class="row"><button id="compare" class="btn primary">Advanced Comparison</button><button id="clearDocs" class="btn">Delete All</button></div>
+<div id="compareStatus" class="status"></div><div id="compareResult" class="doc" style="display:none"><pre id="compareText"></pre></div>
+</section>
+
+<section class="card">
+<h2>3. Handwritten Note → TXT</h2>
+<div class="drop"><label class="btn dark" for="note">Choose Note Picture</label><input id="note" type="file" accept="image/*"><p id="noteName">No image selected</p></div>
+<div class="row"><button id="noteBtn" class="btn primary">Convert to TXT</button><button id="downloadTxt" class="btn">Download TXT</button><button id="deleteNote" class="btn">Delete Note</button></div>
+<textarea id="noteText" placeholder="Converted note text..."></textarea><div id="noteStatus" class="status"></div>
+</section>
+
+<section class="card">
+<h2>4. My Video Gallery</h2>
+<p>These videos stay in this browser. Add several, delete each one, or package them into a viewer ZIP.</p>
+<div class="drop"><label class="btn dark" for="videos">Choose Videos</label><input id="videos" type="file" accept="video/*" multiple><p id="videosName">No videos selected</p></div>
+<div class="row"><button id="shareZip" class="btn primary">Create Share ZIP</button><button id="deleteVideos" class="btn">Delete All Videos</button></div>
+<div id="gallery" class="gallery" style="margin-top:14px"></div>
+</section>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script>
+const $=x=>document.getElementById(x); let docs=JSON.parse(localStorage.getItem("docs")||"[]"), vids=[];
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+function save(){localStorage.setItem("docs",JSON.stringify(docs))}
+function render(){ $("docs").innerHTML="";docs.forEach((d,i)=>{let x=document.createElement("div");x.className="doc";x.innerHTML=`<div class="dochead"><b>${esc(d.name)}</b><button class="btn" data-del="${i}">Delete</button></div><textarea data-edit="${i}">${esc(d.text)}</textarea>`;$("docs").appendChild(x)})}
+function add(name,text){docs.push({name,text});save();render()}
+document.addEventListener("input",e=>{if(e.target.dataset.edit!==undefined){docs[+e.target.dataset.edit].text=e.target.value;save()}});
+document.addEventListener("click",e=>{if(e.target.dataset.del!==undefined){docs.splice(+e.target.dataset.del,1);save();render()}});
+$("clearDocs").onclick=()=>{docs=[];save();render()};render();
+
+async function api(path,body){let r=await fetch(path,{method:"POST",body});let j=await r.json();if(!r.ok)throw Error(j.error||"Request failed");return j}
+$("audio").onchange=()=>{$("audioName").textContent=$("audio").files[0]?.name||"No file selected"};
+$("transcribe").onclick=async()=>{let f=$("audio").files[0],s=$("audioStatus");if(!f)return;s.textContent="Transcribing...";try{let fd=new FormData();fd.append("file",f);let j=await api("/api/transcribe",fd);add(f.name+" — Transcript",j.text);s.textContent="Done";s.className="status good"}catch(e){s.textContent=e.message;s.className="status bad"}};
+
+async function imageToText(f){let fd=new FormData();fd.append("file",f);return (await api("/api/image",fd)).text}
+$("files").onchange=async()=>{let fs=[...$("files").files];$("filesName").textContent=fs.length+" file(s)";for(let f of fs){try{if(f.name.toLowerCase().endsWith(".txt"))add(f.name,await f.text());else if(f.name.toLowerCase().endsWith(".docx")){let r=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()});add(f.name,r.value)}else if(f.type.startsWith("image/"))add(f.name,await imageToText(f))}catch(e){alert(f.name+": "+e.message)}}$("files").value=""};
+
+$("compare").onclick=async()=>{let s=$("compareStatus");if(docs.filter(x=>x.text.trim()).length<3){s.textContent="Upload at least 3 documents.";return}s.textContent="Comparing...";try{let j=await api("/api/compare",new Blob([JSON.stringify({documents:docs})],{type:"application/json"}));$("compareText").textContent=j.text;$("compareResult").style.display="block";s.textContent="Done";s.className="status good"}catch(e){s.textContent=e.message;s.className="status bad"}};
+
+$("note").onchange=()=>{$("noteName").textContent=$("note").files[0]?.name||"No image selected"};
+$("noteBtn").onclick=async()=>{let f=$("note").files[0];if(!f)return;try{$("noteStatus").textContent="Converting...";let t=await imageToText(f);$("noteText").value=t;localStorage.setItem("noteText",t);$("noteStatus").textContent="Done"}catch(e){$("noteStatus").textContent=e.message}};
+$("noteText").value=localStorage.getItem("noteText")||"";
+$("noteText").oninput=()=>localStorage.setItem("noteText",$("noteText").value);
+$("deleteNote").onclick=()=>{$("noteText").value="";$("note").value="";$("noteName").textContent="No image selected";localStorage.removeItem("noteText")};
+$("downloadTxt").onclick=()=>{let b=new Blob([$("noteText").value],{type:"text/plain"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="note.txt";a.click()};
+
+$("videos").onchange=()=>{for(let f of $("videos").files)vids.push({file:f,url:URL.createObjectURL(f),title:f.name});$("videos").value="";drawVids()};
+function drawVids(){$("gallery").innerHTML="";vids.forEach((v,i)=>{let d=document.createElement("div");d.className="vcard";d.innerHTML=`<video controls src="${v.url}"></video><p>${esc(v.title)}</p><button class="btn" data-vdel="${i}">Delete</button>`;$("gallery").appendChild(d)});$("videosName").textContent=vids.length+" video(s)"}
+document.addEventListener("click",e=>{if(e.target.dataset.vdel!==undefined){let i=+e.target.dataset.vdel;URL.revokeObjectURL(vids[i].url);vids.splice(i,1);drawVids()}});
+$("deleteVideos").onclick=()=>{vids.forEach(v=>URL.revokeObjectURL(v.url));vids=[];drawVids()};
+$("shareZip").onclick=async()=>{if(!vids.length)return;let z=new JSZip(),cards=[];vids.forEach((v,i)=>{let ext=v.file.name.split(".").pop(),n=`video_${i+1}.${ext}`;z.file(n,v.file);cards.push(`<article><video controls src="${n}"></video><h3>${esc(v.title)}</h3></article>`)});z.file("index.html",`<!doctype html><meta charset="utf-8"><style>body{font-family:Arial;background:#f5f7fb;padding:24px}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:15px}article{background:white;padding:12px;border-radius:14px}video{width:100%;height:160px;object-fit:cover;background:#000;border-radius:9px}</style><h1>Video Gallery</h1><div class="g">${cards.join("")}</div>`);let b=await z.generateAsync({type:"blob",compression:"STORE"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="video-gallery.zip";a.click()};
+</script></body></html>
