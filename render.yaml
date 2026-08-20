@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: notes-studio
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
